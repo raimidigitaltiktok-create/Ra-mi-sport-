@@ -1,0 +1,40 @@
+rules_version = '2';
+
+// =========================================================
+// RaïmiPrompts — Règles de sécurité Firestore
+// =========================================================
+// Collection "users/{uid}" :
+//   - Un utilisateur peut LIRE son propre document.
+//   - Un utilisateur peut CRÉER son propre document à l'inscription.
+//   - Le statut premium est défini UNIQUEMENT côté serveur
+//     (Netlify Function fedapay-webhook via Firebase Admin SDK),
+//     jamais par le client. Les clients ne peuvent donc pas s'auto-promouvoir.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      // Lecture : l'utilisateur ne lit que son propre profil
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      // Création : à l'inscription, on initialise premium=false
+      allow create: if request.auth != null
+                    && request.auth.uid == uid
+                    && request.resource.data.premium == false;
+
+      // Mise à jour côté client : INTERDITE pour le champ premium.
+      // L'utilisateur peut uniquement mettre à jour des champs non sensibles.
+      allow update: if request.auth != null
+                    && request.auth.uid == uid
+                    && !request.resource.data.diff(resource.data)
+                         .affectedKeys().hasAny(['premium']);
+
+      // Suppression : interdite côté client
+      allow delete: if false;
+    }
+
+    // Par défaut : tout est fermé
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
